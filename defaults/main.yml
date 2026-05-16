@@ -1,0 +1,25 @@
+---
+# NetBox API connection
+netbox_url: "http://netbox.example.local"
+netbox_token: "{{ vault_netbox_token }}"
+netbox_validate_certs: false
+netbox_api_timeout: 30
+
+# NetBox device filters — match your site and device-role slugs
+netbox_site_slug: "main"
+netbox_device_role_slug: "printer"
+netbox_printer_status: "active"
+
+# Kea DHCP4 target paths (on the remote kea_servers host)
+kea_reservations_dir: "/etc/kea/reservations"
+kea_reservations_filename: "printers.json"
+kea_dhcp4_service: "kea-dhcp4"
+kea_dhcp4_config: "/etc/kea/kea-dhcp4.conf"
+kea_reservations_owner: "_kea"
+kea_reservations_group: "_kea"
+
+# Set to false to skip 'kea-dhcp4 -t' config-test after deploy
+kea_validate_config: true
+
+# Fail the play when NetBox returns zero printers or zero valid reservations
+netbox_require_reservations: true

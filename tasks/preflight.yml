@@ -1,0 +1,150 @@
+---
+# roles/netbox_printer_reservations/tasks/preflight.yml
+# Validates every required variable before any API call or file operation.
+# Fails immediately with an actionable message so nothing is left in a partial state.
+
+# ── NetBox connection ──────────────────────────────────────────────────────
+
+- name: "Preflight | NetBox URL is set and is a valid HTTP/HTTPS URL"
+  ansible.builtin.assert:
+    that:
+      - netbox_url is defined
+      - netbox_url | length > 0
+      - netbox_url is match('^https?://.+')
+    fail_msg: >-
+      'netbox_url' must be a valid HTTP or HTTPS URL.
+      Got: '{{ netbox_url | default("undefined") }}'.
+      Fix: set netbox_url in group_vars/all/main.yml
+      e.g.  netbox_url: "https://netbox.example.com"
+
+- name: "Preflight | NetBox API token is set"
+  ansible.builtin.assert:
+    that:
+      - netbox_token is defined
+      - netbox_token | length > 0
+    fail_msg: >-
+      'netbox_token' is not set or is empty.
+      Fix: add vault_netbox_token to group_vars/all/vault.yml, then encrypt:
+        ansible-vault encrypt group_vars/all/vault.yml
+  no_log: true
+
+- name: "Preflight | NetBox API timeout is a positive integer"
+  ansible.builtin.assert:
+    that:
+      - netbox_api_timeout is defined
+      - netbox_api_timeout | int > 0
+    fail_msg: >-
+      'netbox_api_timeout' must be a positive integer.
+      Got: '{{ netbox_api_timeout | default("undefined") }}'.
+      Fix: set netbox_api_timeout in defaults/main.yml or group_vars. Default: 30
+
+# ── NetBox filters ─────────────────────────────────────────────────────────
+
+- name: "Preflight | NetBox site slug is set"
+  ansible.builtin.assert:
+    that:
+      - netbox_site_slug is defined
+      - netbox_site_slug | length > 0
+    fail_msg: >-
+      'netbox_site_slug' is not set or is empty.
+      Fix: set it in group_vars/all/main.yml to match your NetBox site slug.
+      e.g.  netbox_site_slug: "main"
+      Check available slugs at {{ netbox_url | default("your NetBox URL") }}/api/dcim/sites/
+
+- name: "Preflight | NetBox device role slug is set"
+  ansible.builtin.assert:
+    that:
+      - netbox_device_role_slug is defined
+      - netbox_device_role_slug | length > 0
+    fail_msg: >-
+      'netbox_device_role_slug' is not set or is empty.
+      Fix: set it in group_vars/all/main.yml to match your NetBox device role slug.
+      e.g.  netbox_device_role_slug: "printer"
+      Check available slugs at {{ netbox_url | default("your NetBox URL") }}/api/dcim/device-roles/
+
+- name: "Preflight | NetBox device status filter is set"
+  ansible.builtin.assert:
+    that:
+      - netbox_printer_status is defined
+      - netbox_printer_status | length > 0
+      - netbox_printer_status in ['active', 'planned', 'staged', 'failed', 'inventory', 'decommissioning']
+    fail_msg: >-
+      'netbox_printer_status' must be a valid NetBox device status.
+      Got: '{{ netbox_printer_status | default("undefined") }}'.
+      Valid values: active, planned, staged, failed, inventory, decommissioning
+
+# ── Kea target paths ───────────────────────────────────────────────────────
+
+- name: "Preflight | Kea reservations directory is an absolute path"
+  ansible.builtin.assert:
+    that:
+      - kea_reservations_dir is defined
+      - kea_reservations_dir | length > 0
+      - kea_reservations_dir is match('^/')
+    fail_msg: >-
+      'kea_reservations_dir' must be an absolute path.
+      Got: '{{ kea_reservations_dir | default("undefined") }}'.
+      Fix: set kea_reservations_dir in defaults or group_vars. Default: /etc/kea/reservations
+
+- name: "Preflight | Kea reservations filename is set and ends in .json"
+  ansible.builtin.assert:
+    that:
+      - kea_reservations_filename is defined
+      - kea_reservations_filename | length > 0
+      - kea_reservations_filename is match('.+\.json$')
+    fail_msg: >-
+      'kea_reservations_filename' must be set and end in .json.
+      Got: '{{ kea_reservations_filename | default("undefined") }}'.
+      Default: printers.json
+
+- name: "Preflight | Kea DHCP4 main config is an absolute path"
+  ansible.builtin.assert:
+    that:
+      - kea_dhcp4_config is defined
+      - kea_dhcp4_config | length > 0
+      - kea_dhcp4_config is match('^/')
+    fail_msg: >-
+      'kea_dhcp4_config' must be an absolute path.
+      Got: '{{ kea_dhcp4_config | default("undefined") }}'.
+      Default: /etc/kea/kea-dhcp4.conf
+
+- name: "Preflight | Kea service name is set"
+  ansible.builtin.assert:
+    that:
+      - kea_dhcp4_service is defined
+      - kea_dhcp4_service | length > 0
+    fail_msg: >-
+      'kea_dhcp4_service' is not set.
+      Fix: set kea_dhcp4_service in defaults or group_vars. Default: kea-dhcp4
+
+- name: "Preflight | Kea file owner and group are set"
+  ansible.builtin.assert:
+    that:
+      - kea_reservations_owner is defined
+      - kea_reservations_owner | length > 0
+      - kea_reservations_group is defined
+      - kea_reservations_group | length > 0
+    fail_msg: >-
+      'kea_reservations_owner' and 'kea_reservations_group' must both be set.
+      Got owner: '{{ kea_reservations_owner | default("undefined") }}'
+          group: '{{ kea_reservations_group | default("undefined") }}'.
+      Default: _kea / _kea (ISC Kea package user on Ubuntu)
+
+# ── Summary ────────────────────────────────────────────────────────────────
+
+- name: "Preflight | All checks passed — configuration summary"
+  ansible.builtin.debug:
+    msg:
+      - "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+      - " netbox_printer_reservations — preflight OK"
+      - "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+      - "  NetBox URL       : {{ netbox_url }}"
+      - "  Site slug        : {{ netbox_site_slug }}"
+      - "  Device role slug : {{ netbox_device_role_slug }}"
+      - "  Status filter    : {{ netbox_printer_status }}"
+      - "  Kea config       : {{ kea_dhcp4_config }}"
+      - "  Reservations     : {{ kea_reservations_dir }}/{{ kea_reservations_filename }}"
+      - "  File owner/group : {{ kea_reservations_owner }}:{{ kea_reservations_group }}"
+      - "  Validate config  : {{ kea_validate_config }}"
+      - "  Require results  : {{ netbox_require_reservations }}"
+      - "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"

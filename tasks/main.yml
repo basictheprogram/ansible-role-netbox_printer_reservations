@@ -1,0 +1,14 @@
+---
+# roles/netbox_printer_reservations/tasks/main.yml
+# Orchestrator — runs each step in sequence.
+# NetBox API calls delegate to localhost (controller).
+# File deployment runs directly on the kea_servers target.
+
+- name: "Kea Reservations | Step 0 - Pre-flight checks"
+  ansible.builtin.include_tasks: preflight.yml
+
+- name: "Kea Reservations | Step 1 - Query NetBox for printer devices"
+  ansible.builtin.include_tasks: query_netbox.yml
+
+- name: "Kea Reservations | Step 2 - Deploy reservations to Kea"
+  ansible.builtin.include_tasks: deploy_reservations.yml

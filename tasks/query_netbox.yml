@@ -1,0 +1,128 @@
+---
+# roles/netbox_printer_reservations/tasks/query_netbox.yml
+# Queries NetBox for printer devices and their interfaces.
+# All API calls delegate to the Ansible controller (localhost) so the
+# Kea server does not need direct access to the NetBox API.
+# Results are set as facts on the play host(s) for the deploy step.
+
+- name: "Netbox | Initialise reservation list and MAC map"
+  ansible.builtin.set_fact:
+    kea_printer_reservations: []
+    _nb_device_mac_map: {}
+
+# limit=0 returns all records in a single request (NetBox supports this).
+# If your NetBox is large, replace with a paginated include_tasks loop.
+- name: "Netbox | Fetch all printer devices (site={{ netbox_site_slug }}, role={{ netbox_device_role_slug }})"
+  ansible.builtin.uri:
+    url: >-
+      {{ netbox_url }}/api/dcim/devices/?site={{ netbox_site_slug
+      }}&role={{ netbox_device_role_slug
+      }}&status={{ netbox_printer_status }}&limit=0
+    method: GET
+    headers:
+      Authorization: "Token {{ netbox_token }}"
+      Content-Type: "application/json"
+    validate_certs: "{{ netbox_validate_certs }}"
+    return_content: true
+    timeout: "{{ netbox_api_timeout }}"
+    status_code: 200
+  register: _nb_devices_response
+  delegate_to: localhost
+  run_once: true
+  no_log: true
+
+- name: "Netbox | Assert printer devices were found"
+  ansible.builtin.assert:
+    that:
+      - _nb_devices_response.json.results | length > 0
+    fail_msg: >-
+      No devices found in NetBox (site='{{ netbox_site_slug }}',
+      role='{{ netbox_device_role_slug }}', status='{{ netbox_printer_status }}').
+      Check your slug values and NetBox URL ({{ netbox_url }}).
+    success_msg: >-
+      Found {{ _nb_devices_response.json.results | length }} printer
+      device(s) in NetBox.
+  when: netbox_require_reservations | bool
+
+- name: "Netbox | Set printer devices fact"
+  ansible.builtin.set_fact:
+    _nb_printers: "{{ _nb_devices_response.json.results }}"
+
+- name: "Netbox | Fetch interfaces for all printer devices"
+  ansible.builtin.uri:
+    url: >-
+      {{ netbox_url }}/api/dcim/interfaces/?device__role={{ netbox_device_role_slug
+      }}&device__site={{ netbox_site_slug }}&limit=0
+    method: GET
+    headers:
+      Authorization: "Token {{ netbox_token }}"
+      Content-Type: "application/json"
+    validate_certs: "{{ netbox_validate_certs }}"
+    return_content: true
+    timeout: "{{ netbox_api_timeout }}"
+    status_code: 200
+  register: _nb_interfaces_response
+  delegate_to: localhost
+  run_once: true
+  no_log: true
+
+- name: "Netbox | Build device-ID to MAC-address mapping"
+  ansible.builtin.set_fact:
+    _nb_device_mac_map: >-
+      {{ _nb_device_mac_map | combine(
+         { item.device.id | string: item.mac_address | lower }
+      ) }}
+  loop: >-
+    {{ _nb_interfaces_response.json.results
+       | selectattr('mac_address', 'defined')
+       | selectattr('mac_address', 'ne', none)
+       | list }}
+  loop_control:
+    label: "{{ item.device.name }} / {{ item.name }}"
+
+- name: "Netbox | Build Kea DHCP4 reservation entries"
+  ansible.builtin.set_fact:
+    kea_printer_reservations: >-
+      {{ kea_printer_reservations + [{
+         'hw-address': _nb_device_mac_map[item.id | string],
+         'ip-address': item.primary_ip4.address.split('/')[0],
+         'hostname':   item.name | lower | regex_replace('[^a-z0-9-]', '-')
+      }] }}
+  loop: "{{ _nb_printers }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when:
+    - item.primary_ip4 is defined
+    - item.primary_ip4 is not none
+    - (item.id | string) in _nb_device_mac_map
+
+- name: "Netbox | Warn about devices skipped (missing IP or MAC)"
+  ansible.builtin.debug:
+    msg: >-
+      Skipped '{{ item.name }}': no primary IPv4 address or no interface
+      with a MAC address found in NetBox.
+  loop: "{{ _nb_printers }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: >-
+    item.primary_ip4 is not defined
+    or item.primary_ip4 is none
+    or (item.id | string) not in _nb_device_mac_map
+
+- name: "Netbox | Assert at least one valid reservation was built"
+  ansible.builtin.assert:
+    that:
+      - kea_printer_reservations | length > 0
+    fail_msg: >-
+      Could not build any Kea reservations. Ensure NetBox printers have
+      a primary IPv4 address and at least one interface with a MAC address.
+      Run the fortigate_dhcp_reconcile role first if data may be out of sync.
+    success_msg: >-
+      Built {{ kea_printer_reservations | length }} Kea reservation(s).
+  when: netbox_require_reservations | bool
+
+- name: "Netbox | Summary"
+  ansible.builtin.debug:
+    msg: >-
+      {{ kea_printer_reservations | length }} reservation(s) ready to deploy
+      ({{ _nb_printers | length - kea_printer_reservations | length }} skipped).

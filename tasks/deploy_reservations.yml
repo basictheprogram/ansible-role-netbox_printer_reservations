@@ -1,0 +1,31 @@
+---
+# roles/netbox_printer_reservations/tasks/deploy_reservations.yml
+# Deploys the generated reservations JSON to the Kea server target.
+# Runs on the kea_servers host (no delegate_to).
+
+- name: "Kea | Ensure reservations directory exists"
+  ansible.builtin.file:
+    path: "{{ kea_reservations_dir }}"
+    state: directory
+    owner: "{{ kea_reservations_owner }}"
+    group: "{{ kea_reservations_group }}"
+    mode: "0750"
+
+- name: "Kea | Deploy printer reservations JSON file"
+  ansible.builtin.template:
+    src: kea_reservations.json.j2
+    dest: "{{ kea_reservations_dir }}/{{ kea_reservations_filename }}"
+    owner: "{{ kea_reservations_owner }}"
+    group: "{{ kea_reservations_group }}"
+    mode: "0640"
+    validate: >-
+      python3 -c "import json; json.load(open('%s'))"
+  notify: Reload kea-dhcp4
+
+- name: "Kea | Validate full DHCP4 configuration"
+  ansible.builtin.command:
+    cmd: "kea-dhcp4 -t {{ kea_dhcp4_config }}"
+  register: _kea_validate_result
+  changed_when: false
+  failed_when: _kea_validate_result.rc != 0
+  when: kea_validate_config | bool
