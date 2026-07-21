@@ -3,3 +3,4 @@
   ansible.builtin.service:
     name: "{{ kea_dhcp4_service }}"
     state: reloaded
+  when: kea_service_manage | bool

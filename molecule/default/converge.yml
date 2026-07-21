@@ -1,0 +1,78 @@
+---
+# Converge — molecule integration test for ansible-role-netbox_printer_reservations.
+#
+# NOTE: This role's Step 1 (tasks/query_netbox.yml) calls a live external
+# NetBox API from the Ansible controller and Step 2 (tasks/deploy_reservations.yml)
+# depends entirely on the kea_printer_reservations fact that only Step 1
+# builds. There is no local NetBox instance available in this scenario, so
+# Step 1 (query_netbox) is not exercised here. Instead this converge calls
+# tasks/preflight.yml and tasks/deploy_reservations.yml directly (bypassing
+# tasks/main.yml and Step 1), with kea_printer_reservations supplied as
+# self-contained fixture data below. See TODO.md for this coverage gap.
+- name: Converge
+  hosts: all
+  gather_facts: true
+  become: true
+
+  pre_tasks:
+    - name: Update apt cache
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+        force_apt_get: true
+      changed_when: false
+      when: ansible_facts.os_family == 'Debian'
+    - name: Update dnf cache
+      ansible.builtin.dnf:
+        update_cache: true
+      changed_when: false
+      when: ansible_facts.os_family == 'RedHat'
+
+  vars:
+    # NetBox connection/filter vars — only exercised by preflight's
+    # format/presence checks here, never used to make a real API call.
+    netbox_url: "http://netbox.molecule.test"
+    netbox_token: "molecule-test-token"
+    netbox_validate_certs: false
+    netbox_api_timeout: 30
+    netbox_site_slug: "molecule"
+    netbox_printer_role_slugs:
+      - "printer"
+    netbox_printer_status: "active"
+    netbox_require_reservations: false
+
+    # Kea target paths — owner/group set to root:root since the Kea package
+    # (and its _kea system user) is not installed in this scenario.
+    kea_reservations_dir: "/etc/kea/reservations"
+    kea_reservations_filename: "printers.json"
+    kea_dhcp4_config: "/etc/kea/kea-dhcp4.conf"
+    kea_dhcp4_service: "kea-dhcp4"
+    kea_reservations_owner: "root"
+    kea_reservations_group: "root"
+
+    # kea-dhcp4 is not installed in this scenario, so config validation and
+    # service reload are both disabled — only file templating is exercised.
+    kea_validate_config: false
+    kea_service_manage: false
+
+    # Fixture reservation data, standing in for what tasks/query_netbox.yml
+    # would normally build from a live NetBox API response. Anonymous,
+    # self-contained, RFC 5737 TEST-NET-1 addresses.
+    kea_printer_reservations:
+      - hw-address: "aa:bb:cc:dd:ee:01"
+        ip-address: "192.0.2.101"
+        hostname: "test-printer-01"
+      - hw-address: "aa:bb:cc:dd:ee:02"
+        ip-address: "192.0.2.102"
+        hostname: "test-printer-02"
+
+  tasks:
+    - name: Run role preflight checks
+      ansible.builtin.include_role:
+        name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') | basename }}"
+        tasks_from: preflight
+
+    - name: Deploy Kea reservations from fixture data
+      ansible.builtin.include_role:
+        name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') | basename }}"
+        tasks_from: deploy_reservations

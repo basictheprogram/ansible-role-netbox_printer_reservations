@@ -1,22 +1,29 @@
 ---
 # roles/netbox_printer_reservations/tasks/query_netbox.yml
-# Queries NetBox for printer devices and their interfaces.
+# Queries NetBox for printer devices across all slugs in netbox_printer_role_slugs.
 # All API calls delegate to the Ansible controller (localhost) so the
 # Kea server does not need direct access to the NetBox API.
 # Results are set as facts on the play host(s) for the deploy step.
+#
+# Multi-role URL trick: NetBox accepts repeated query params, so
+#   ?role=printer&role=printer-scheduled
+# is built via:
+#   netbox_printer_role_slugs | join('&role=')
+# prefixed with '&role=' gives the correct multi-value filter.
 
 - name: "Netbox | Initialise reservation list and MAC map"
   ansible.builtin.set_fact:
     kea_printer_reservations: []
     _nb_device_mac_map: {}
+    _nb_printers: []
 
 # limit=0 returns all records in a single request (NetBox supports this).
-# If your NetBox is large, replace with a paginated include_tasks loop.
-- name: "Netbox | Fetch all printer devices (site={{ netbox_site_slug }}, role={{ netbox_device_role_slug }})"
+# Multiple role slugs are passed as repeated ?role= params via the join trick.
+- name: "Netbox | Fetch all printer devices — {{ 'site=' + netbox_site_slug + ', roles=' + (netbox_printer_role_slugs | join(', ')) }}"
   ansible.builtin.uri:
     url: >-
       {{ netbox_url }}/api/dcim/devices/?site={{ netbox_site_slug
-      }}&role={{ netbox_device_role_slug
+      }}&role={{ netbox_printer_role_slugs | join('&role=')
       }}&status={{ netbox_printer_status }}&limit=0
     method: GET
     headers:
@@ -30,6 +37,17 @@
   delegate_to: localhost
   run_once: true
   no_log: true
+  ignore_errors: true
+
+- name: "Netbox | Show API error details (token redacted)"
+  ansible.builtin.fail:
+    msg: >-
+      NetBox devices API returned HTTP {{ _nb_devices_response.status }}.
+      URL: {{ netbox_url }}/api/dcim/devices/?site={{ netbox_site_slug
+      }}&role={{ netbox_printer_role_slugs | join('&role=')
+      }}&status={{ netbox_printer_status }}&limit=0
+      Response body: {{ _nb_devices_response.json | default(_nb_devices_response.content) | default('(no body)') }}
+  when: _nb_devices_response is failed
 
 - name: "Netbox | Assert printer devices were found"
   ansible.builtin.assert:
@@ -37,7 +55,7 @@
       - _nb_devices_response.json.results | length > 0
     fail_msg: >-
       No devices found in NetBox (site='{{ netbox_site_slug }}',
-      role='{{ netbox_device_role_slug }}', status='{{ netbox_printer_status }}').
+      roles='{{ netbox_printer_role_slugs | join(', ') }}', status='{{ netbox_printer_status }}').
       Check your slug values and NetBox URL ({{ netbox_url }}).
     success_msg: >-
       Found {{ _nb_devices_response.json.results | length }} printer
@@ -48,11 +66,13 @@
   ansible.builtin.set_fact:
     _nb_printers: "{{ _nb_devices_response.json.results }}"
 
+# Interfaces are fetched with the same multi-role join trick.
 - name: "Netbox | Fetch interfaces for all printer devices"
   ansible.builtin.uri:
     url: >-
-      {{ netbox_url }}/api/dcim/interfaces/?device__role={{ netbox_device_role_slug
-      }}&device__site={{ netbox_site_slug }}&limit=0
+      {{ netbox_url }}/api/dcim/interfaces/?device__site={{ netbox_site_slug
+      }}&device__role={{ netbox_printer_role_slugs | join('&device__role=')
+      }}&limit=0
     method: GET
     headers:
       Authorization: "Token {{ netbox_token }}"

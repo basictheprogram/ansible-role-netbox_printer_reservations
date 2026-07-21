@@ -1,0 +1,38 @@
+---
+driver:
+  name: docker
+
+platforms:
+  - name: netbox-printer-reservations-ubuntu2604
+    image: geerlingguy/docker-ubuntu2604-ansible:latest
+    cgroupns_mode: host
+    command: /usr/sbin/init
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    privileged: true
+    pre_build_image: true
+
+provisioner:
+  name: ansible
+  config_options:
+    defaults:
+      callbacks_enabled: timer,profile_tasks
+      # Make the role findable by its directory name (matches
+      # lookup('env', 'MOLECULE_PROJECT_DIRECTORY') | basename in converge.yml).
+      roles_path: ${MOLECULE_PROJECT_DIRECTORY}/..
+
+scenario:
+  test_sequence:
+    - destroy
+    - create
+    - converge
+    - idempotence
+    - verify
+    - destroy
+
+verifier:
+  name: testinfra
+  directory: tests/
+  options:
+    v: true
+    p: "no:cacheprovider"

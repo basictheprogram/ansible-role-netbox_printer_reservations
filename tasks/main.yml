@@ -6,6 +6,7 @@
 
 - name: "Kea Reservations | Step 0 - Pre-flight checks"
   ansible.builtin.include_tasks: preflight.yml
+  tags: always
 
 - name: "Kea Reservations | Step 1 - Query NetBox for printer devices"
   ansible.builtin.include_tasks: query_netbox.yml

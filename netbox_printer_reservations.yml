@@ -1,0 +1,26 @@
+---
+# netbox_printer_reservations.yml
+#
+# Queries NetBox for active printer devices and deploys static DHCP
+# reservations to the Kea DHCP4 server.
+#
+# Usage:
+#   ansible-playbook netbox_printer_reservations.yml
+#   ansible-playbook netbox_printer_reservations.yml --check
+#   ansible-playbook netbox_printer_reservations.yml -e netbox_site_slug=main
+#
+# kea_service_manage and kea_validate_config are set in this host's
+# host_vars/<inventory_hostname>/kea.yml — no overrides needed here.
+#
+# Prerequisites:
+#   - vault_netbox_token set in group_vars/all/vault.yml (ansible-vault encrypted)
+#   - netbox_url set in group_vars/all/main.yml
+#   - Hosts in the 'kea_servers' group reachable via SSH
+
+- name: "Kea Printer Reservations — Query NetBox and deploy to Kea"
+  hosts: kea_servers
+  gather_facts: false
+  become: true
+
+  roles:
+    - role: realtime.netbox_printer_reservations

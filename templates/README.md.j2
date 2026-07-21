@@ -1,0 +1,46 @@
+# Kea reservations directory
+
+This directory is managed by the `netbox_printer_reservations` Ansible
+role. This README is regenerated every run — do not hand-edit it.
+
+## {{ kea_reservations_filename }}
+
+A snapshot of the printer reservations this role built from NetBox
+(site `{{ netbox_site_slug }}`, device role slugs
+`{{ netbox_printer_role_slugs | join(', ') }}`, status
+`{{ netbox_printer_status }}`).
+
+**`kea-dhcp4` does not read this file.** There is no `<?include?>`
+directive, `hosts-database`, or anything else in Kea's own configuration
+that points at it. It exists purely as a human-readable audit copy of
+what NetBox returned on this run — nothing more. Hand-editing it has no
+effect on Kea and any changes are overwritten the next time this role
+runs.
+
+## How these reservations actually reach kea-dhcp4.conf
+
+This role only builds the `kea_printer_reservations` Ansible fact (from
+the NetBox query) and writes it here as a JSON snapshot. Getting those
+reservations into the *live* Kea configuration is entirely up to
+whichever playbook calls this role — this role does not do it itself.
+Two approaches exist across this org's playbooks; check the playbook
+that deployed this host to see which one applies here:
+
+1. **Playbook-level merge** (e.g. `deploy_kea_dns2.yml`) — a `set_fact`
+   task splices the `kea_printer_reservations` fact directly into
+   `kea_dhcp4_subnets` before `ansible-role-kea-dhcp` renders the config.
+   This file plays no part in that merge at all.
+2. **`reservation_files`** (`ansible-role-kea-dhcp`'s
+   `merge_reservations.yml`) — a `kea_dhcp4_subnets` entry lists
+   `{{ kea_reservations_filename }}` under `reservation_files`, and
+   `ansible-role-kea-dhcp` reads this file directly off this host and
+   inlines its contents into `kea-dhcp4.conf`.
+
+Either way, the rendered `kea-dhcp4.conf` never contains an
+`<?include?>` directive — reservations are always fully inlined as plain
+JSON objects. **Don't assume this file's content is what's live.** To see
+what Kea is actually using:
+
+```bash
+jq '.Dhcp4.subnet4[].reservations' /etc/kea/kea-dhcp4.conf
+```

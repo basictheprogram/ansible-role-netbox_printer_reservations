@@ -1,5 +1,7 @@
 ---
 # NetBox API connection
+# vault_netbox_token must be set in group_vars/all/vault.yml (ansible-vault encrypted).
+# Do not use vault_netbox_api_token — that name is not recognised by this role.
 netbox_url: "http://netbox.example.local"
 netbox_token: "{{ vault_netbox_token }}"
 netbox_validate_certs: false
@@ -7,7 +9,9 @@ netbox_api_timeout: 30
 
 # NetBox device filters — match your site and device-role slugs
 netbox_site_slug: "main"
-netbox_device_role_slug: "printer"
+netbox_printer_role_slugs:
+  - "printer"
+  - "printer-scheduled"
 netbox_printer_status: "active"
 
 # Kea DHCP4 target paths (on the remote kea_servers host)
@@ -20,6 +24,11 @@ kea_reservations_group: "_kea"
 
 # Set to false to skip 'kea-dhcp4 -t' config-test after deploy
 kea_validate_config: true
+
+# Set to false to skip the service reload handler (useful when testing file
+# deployment before Kea is installed/running on the target host).
+# Matches kea_service_manage in ansible-role-kea-dhcp so host_vars controls both.
+kea_service_manage: true
 
 # Fail the play when NetBox returns zero printers or zero valid reservations
 netbox_require_reservations: true

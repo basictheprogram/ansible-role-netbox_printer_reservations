@@ -1,0 +1,116 @@
+---
+argument_specs:
+  main:
+    short_description: >-
+      Generate and deploy Kea DHCP4 static reservations for printer devices
+      from NetBox.
+    description: >-
+      Queries NetBox for printer devices (by site and device-role slug),
+      builds Kea DHCP4 static reservation entries from their primary IPv4
+      address and interface MAC address, renders and deploys a reservations
+      JSON file to the target Kea server, validates it, and hot-reloads the
+      Kea DHCP4 service. Designed to run as Phase 2 after the
+      fortigate_dhcp_reconcile role has verified NetBox data accuracy.
+    options:
+      netbox_url:
+        type: str
+        required: false
+        default: "http://netbox.example.local"
+        description: Base URL of the NetBox instance.
+      netbox_token:
+        type: str
+        required: false
+        default: "{{ vault_netbox_token }}"
+        description: >-
+          NetBox API token. Must be sourced from vault_netbox_token, set in
+          group_vars/all/vault.yml (ansible-vault encrypted). Do not use
+          vault_netbox_api_token — that name is not recognised by this role.
+      netbox_validate_certs:
+        type: bool
+        required: false
+        default: false
+        description: Whether to validate TLS certificates on NetBox API calls.
+      netbox_api_timeout:
+        type: int
+        required: false
+        default: 30
+        description: HTTP timeout, in seconds, for NetBox API calls.
+      netbox_site_slug:
+        type: str
+        required: false
+        default: "main"
+        description: NetBox site slug to filter devices by.
+      netbox_printer_role_slugs:
+        type: list
+        elements: str
+        required: false
+        default: ["printer", "printer-scheduled"]
+        description: List of NetBox device role slugs to include.
+      netbox_printer_status:
+        type: str
+        required: false
+        default: "active"
+        choices:
+          - active
+          - planned
+          - staged
+          - failed
+          - inventory
+          - decommissioning
+        description: NetBox device status filter.
+      kea_reservations_dir:
+        type: str
+        required: false
+        default: "/etc/kea/reservations"
+        description: >-
+          Directory on the Kea server where the reservations file is
+          deployed.
+      kea_reservations_filename:
+        type: str
+        required: false
+        default: "printers.json"
+        description: Filename for the reservations JSON file.
+      kea_dhcp4_config:
+        type: str
+        required: false
+        default: "/etc/kea/kea-dhcp4.conf"
+        description: Path to the main Kea DHCP4 configuration file.
+      kea_dhcp4_service:
+        type: str
+        required: false
+        default: "kea-dhcp4"
+        description: systemd service name for Kea DHCP4.
+      kea_reservations_owner:
+        type: str
+        required: false
+        default: "_kea"
+        description: Owner of the deployed reservations file.
+      kea_reservations_group:
+        type: str
+        required: false
+        default: "_kea"
+        description: Group of the deployed reservations file.
+      kea_validate_config:
+        type: bool
+        required: false
+        default: true
+        description: >-
+          Run "kea-dhcp4 -t" config validation after deploying the file. Set
+          to false to skip (useful when testing before Kea is installed).
+      kea_service_manage:
+        type: bool
+        required: false
+        default: true
+        description: >-
+          Whether to reload the Kea service after a successful deploy. Set
+          to false to deploy the file without touching the service. Mirrors
+          kea_service_manage in ansible-role-kea-dhcp so a single host_vars
+          entry controls both roles.
+      netbox_require_reservations:
+        type: bool
+        required: false
+        default: true
+        description: >-
+          Fail the play when NetBox returns zero printers or zero valid
+          reservations. Set to false to allow empty results (useful in
+          staging environments).

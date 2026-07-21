@@ -22,6 +22,14 @@
       python3 -c "import json; json.load(open('%s'))"
   notify: Reload kea-dhcp4
 
+- name: "Kea | Deploy README explaining the reservations directory"
+  ansible.builtin.template:
+    src: README.md.j2
+    dest: "{{ kea_reservations_dir }}/README.md"
+    owner: "{{ kea_reservations_owner }}"
+    group: "{{ kea_reservations_group }}"
+    mode: "0644"
+
 - name: "Kea | Validate full DHCP4 configuration"
   ansible.builtin.command:
     cmd: "kea-dhcp4 -t {{ kea_dhcp4_config }}"

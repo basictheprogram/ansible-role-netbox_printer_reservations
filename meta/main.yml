@@ -7,14 +7,11 @@ galaxy_info:
   author: "Bob Tanner"
   description: "Generates and deploys Kea DHCP4 static reservations for printer devices by querying NetBox as the authoritative source of truth. Reads device role, site,
     MAC addresses, and primary IPv4 from NetBox, renders a JSON reservations file, validates it, and hot-reloads the Kea DHCP4 service on the target host. Designed to run
-    as Phase 2 after the fortigate_dhcp_reconcile role has verified NetBox data accuracy."
+    as Phase 2 after the fortigate_dhcp_reconcile role has verified NetBox data accuracy. For Ubuntu (resolute)."
   company: "Real Time Enterprises, Inc."
   license: "MIT"
   min_ansible_version: "2.20"
-  platforms:
-    - name: Ubuntu
-      versions:
-        - resolute
+  issue_tracker_url: "https://github.com/basictheprogram/ansible-role-netbox_printer_reservations/issues"
   galaxy_tags:
     - netbox
     - kea
@@ -23,3 +20,4 @@ galaxy_info:
     - printers
     - networking
     - ipam
+    - ubuntu

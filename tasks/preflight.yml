@@ -3,6 +3,17 @@
 # Validates every required variable before any API call or file operation.
 # Fails immediately with an actionable message so nothing is left in a partial state.
 
+# ── Ansible version ─────────────────────────────────────────────────────────
+
+- name: "Preflight | Ansible version is 2.20 or newer"
+  ansible.builtin.assert:
+    that:
+      - ansible_version.full is version('2.20', '>=')
+    fail_msg: >-
+      netbox_printer_reservations requires ansible-core >= 2.20.
+      Got: '{{ ansible_version.full }}'.
+    quiet: true
+
 # ── NetBox connection ──────────────────────────────────────────────────────
 
 - name: "Preflight | NetBox URL is set and is a valid HTTP/HTTPS URL"
@@ -16,6 +27,7 @@
       Got: '{{ netbox_url | default("undefined") }}'.
       Fix: set netbox_url in group_vars/all/main.yml
       e.g.  netbox_url: "https://netbox.example.com"
+    quiet: true
 
 - name: "Preflight | NetBox API token is set"
   ansible.builtin.assert:
@@ -26,6 +38,7 @@
       'netbox_token' is not set or is empty.
       Fix: add vault_netbox_token to group_vars/all/vault.yml, then encrypt:
         ansible-vault encrypt group_vars/all/vault.yml
+    quiet: true
   no_log: true
 
 - name: "Preflight | NetBox API timeout is a positive integer"
@@ -37,6 +50,7 @@
       'netbox_api_timeout' must be a positive integer.
       Got: '{{ netbox_api_timeout | default("undefined") }}'.
       Fix: set netbox_api_timeout in defaults/main.yml or group_vars. Default: 30
+    quiet: true
 
 # ── NetBox filters ─────────────────────────────────────────────────────────
 
@@ -50,17 +64,24 @@
       Fix: set it in group_vars/all/main.yml to match your NetBox site slug.
       e.g.  netbox_site_slug: "main"
       Check available slugs at {{ netbox_url | default("your NetBox URL") }}/api/dcim/sites/
+    quiet: true
 
-- name: "Preflight | NetBox device role slug is set"
+- name: "Preflight | NetBox printer role slugs list is defined and non-empty"
   ansible.builtin.assert:
     that:
-      - netbox_device_role_slug is defined
-      - netbox_device_role_slug | length > 0
+      - netbox_printer_role_slugs is defined
+      - netbox_printer_role_slugs | type_debug == 'list'
+      - netbox_printer_role_slugs | length > 0
     fail_msg: >-
-      'netbox_device_role_slug' is not set or is empty.
-      Fix: set it in group_vars/all/main.yml to match your NetBox device role slug.
-      e.g.  netbox_device_role_slug: "printer"
+      'netbox_printer_role_slugs' must be a non-empty list of NetBox device role slugs.
+      Got: '{{ netbox_printer_role_slugs | default("undefined") }}'.
+      Fix: set it in group_vars/all/main.yml.
+      e.g.
+        netbox_printer_role_slugs:
+          - "printer"
+          - "printer-scheduled"
       Check available slugs at {{ netbox_url | default("your NetBox URL") }}/api/dcim/device-roles/
+    quiet: true
 
 - name: "Preflight | NetBox device status filter is set"
   ansible.builtin.assert:
@@ -72,6 +93,7 @@
       'netbox_printer_status' must be a valid NetBox device status.
       Got: '{{ netbox_printer_status | default("undefined") }}'.
       Valid values: active, planned, staged, failed, inventory, decommissioning
+    quiet: true
 
 # ── Kea target paths ───────────────────────────────────────────────────────
 
@@ -85,6 +107,7 @@
       'kea_reservations_dir' must be an absolute path.
       Got: '{{ kea_reservations_dir | default("undefined") }}'.
       Fix: set kea_reservations_dir in defaults or group_vars. Default: /etc/kea/reservations
+    quiet: true
 
 - name: "Preflight | Kea reservations filename is set and ends in .json"
   ansible.builtin.assert:
@@ -96,6 +119,7 @@
       'kea_reservations_filename' must be set and end in .json.
       Got: '{{ kea_reservations_filename | default("undefined") }}'.
       Default: printers.json
+    quiet: true
 
 - name: "Preflight | Kea DHCP4 main config is an absolute path"
   ansible.builtin.assert:
@@ -107,6 +131,7 @@
       'kea_dhcp4_config' must be an absolute path.
       Got: '{{ kea_dhcp4_config | default("undefined") }}'.
       Default: /etc/kea/kea-dhcp4.conf
+    quiet: true
 
 - name: "Preflight | Kea service name is set"
   ansible.builtin.assert:
@@ -116,6 +141,7 @@
     fail_msg: >-
       'kea_dhcp4_service' is not set.
       Fix: set kea_dhcp4_service in defaults or group_vars. Default: kea-dhcp4
+    quiet: true
 
 - name: "Preflight | Kea file owner and group are set"
   ansible.builtin.assert:
@@ -129,6 +155,7 @@
       Got owner: '{{ kea_reservations_owner | default("undefined") }}'
           group: '{{ kea_reservations_group | default("undefined") }}'.
       Default: _kea / _kea (ISC Kea package user on Ubuntu)
+    quiet: true
 
 # ── Summary ────────────────────────────────────────────────────────────────
 
@@ -140,11 +167,12 @@
       - "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
       - "  NetBox URL       : {{ netbox_url }}"
       - "  Site slug        : {{ netbox_site_slug }}"
-      - "  Device role slug : {{ netbox_device_role_slug }}"
+      - "  Role slugs       : {{ netbox_printer_role_slugs | join(', ') }}"
       - "  Status filter    : {{ netbox_printer_status }}"
       - "  Kea config       : {{ kea_dhcp4_config }}"
       - "  Reservations     : {{ kea_reservations_dir }}/{{ kea_reservations_filename }}"
       - "  File owner/group : {{ kea_reservations_owner }}:{{ kea_reservations_group }}"
       - "  Validate config  : {{ kea_validate_config }}"
+      - "  Manage service   : {{ kea_service_manage }}"
       - "  Require results  : {{ netbox_require_reservations }}"
       - "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
